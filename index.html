@@ -395,7 +395,7 @@ select.in{padding-right:24px;-webkit-appearance:none;appearance:none;background-
 
 <script>
 'use strict';
-var APP_VER='2026.10.18r';
+var APP_VER='2026.12.04a';
 var TABS=['dash','month','income','loan','fixed','card','inst','settle','save','tax'];
 var TAB_NAME={dash:'재정 한눈에',month:'이번 달',income:'수입',loan:'대출',fixed:'고정지출',card:'카드값',inst:'할부',settle:'정산 · 주고받을 돈',save:'저축 · 투자',tax:'세금'};
 var METHOD={equal:'매달 같은 금액',prin:'원금 똑같이',bullet:'이자만, 끝에 원금'};
@@ -1002,14 +1002,14 @@ function settleMsg(ym){
   return L.join('\n');
 }
 function sTable(dir){
-  var ym=W.ym,P=S.partner,items=S.sItems.filter(function(x){return (x.dir==='out')===(dir==='out');}),sum=0;
+  var ym=W.ym,P=S.partner,all=S.sItems.filter(function(x){return (x.dir==='out')===(dir==='out');}),items=all.filter(function(x){return sK(x,ym)>0;}),sum=0;
   var tr=items.map(function(it){var k=sK(it,ym),sp='sItems|'+it.id+'|',raw=ymDiff(it.start,ym)+1;if(k)sum+=+it.amt||0;
     var cnt=+it.of?(raw<1?'시작 전':raw>+it.of?'끝남':raw+'/'+it.of):'매달';
     return '<tr class="'+(k?'':'off')+'">'+ed(sp+'name|text',it.name,'<span class="nm">'+esc(it.name)+'</span>','c-name')+ed(sp+'memo|textopt',it.memo||'',it.memo?esc(it.memo):'<span class="t3">—</span>','hm t2')
       +ed(sp+'amt|num',it.amt,won(it.amt),'r amt')+ed(sp+'k|cnt',+it.of&&k?k+'/'+it.of:'',cnt,'r t2','회차')+'<td class="r">'+del('sItems',it.id,it.name)+'</td></tr>';}).join('');
   var title=dir==='out'?esc(P.me)+' → '+esc(P.name)+' (줄 것)':esc(P.name)+' → '+esc(P.me)+' (받을 것)';
   return '<div class="panel"><div class="ph"><span class="t">'+title+'</span><span class="small t3">합계 '+won(sum)+'원</span></div>'
-    +(items.length?'<div class="tw"><table class="tbl"><thead><tr><th>항목</th><th class="hm">메모</th><th class="r">금액</th><th class="r">회차</th><th></th></tr></thead><tbody>'+tr+'</tbody></table></div>':'<div class="empty small">'+(dir==='out'?'내가 보낼 항목을 적어주세요':'받을 항목을 적어주세요')+'</div>')
+    +(items.length?'<div class="tw"><table class="tbl"><thead><tr><th>항목</th><th class="hm">메모</th><th class="r">금액</th><th class="r">회차</th><th></th></tr></thead><tbody>'+tr+'</tbody></table></div>':'<div class="empty small">'+(all.length?mLabel(ym)+'에는 '+(dir==='out'?'줄 것':'받을 것')+'이 없어요':(dir==='out'?'내가 보낼 항목을 적어주세요':'받을 항목을 적어주세요'))+'</div>')
     +'<form class="addf" data-form="'+(dir==='out'?'sout':'sin')+'"><input class="in w-name" name="name" placeholder="항목 (예: 월세)" autocomplete="off"><input class="in w-sm" name="memo" placeholder="메모 (선택)" autocomplete="off"><input class="in w-amt" name="amt" placeholder="금액" inputmode="numeric" autocomplete="off"><input class="in w-cnt" name="cnt" placeholder="회차 (예: 1/12, 비우면 매달)" autocomplete="off"><button class="btn save" type="submit">추가</button></form></div>';
 }
 function vSettle(){
