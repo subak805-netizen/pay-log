@@ -395,7 +395,7 @@ select.in{padding-right:24px;-webkit-appearance:none;appearance:none;background-
 
 <script>
 'use strict';
-var APP_VER='2026.12.06b';
+var APP_VER='2026.12.06c';
 var TABS=['dash','month','income','loan','fixed','card','inst','settle','save','tax'];
 var TAB_NAME={dash:'재정 한눈에',month:'이번 달',income:'수입',loan:'대출',fixed:'고정지출',card:'카드값',inst:'할부',settle:'정산 · 주고받을 돈',save:'저축 · 투자',tax:'세금'};
 var METHOD={equal:'매달 같은 금액',prin:'원금 똑같이',bullet:'이자만, 끝에 원금'};
@@ -530,6 +530,7 @@ function isChk(c){return c&&c.type==='check';}
 function cardOf(from){var s=String(from||'').replace(/\s/g,'');if(!s)return null;return S.cards.find(function(c){return !isChk(c)&&String(c.name).replace(/\s/g,'')===s;})||null;}
 function chkUses(c,ym){return (mo(ym).chk[c.id]||[]);}
 function chkSum(c,ym){return chkUses(c,ym).reduce(function(a,e){return a+(+e.amt||0);},0);}
+function cardGuess(from){var c=cardOf(from);if(c)return [c];var q=String(from||'').replace(/\s/g,'');if(q.length<2)return [];return S.cards.filter(function(c){return !isChk(c)&&String(c.name).replace(/\s/g,'').indexOf(q)>=0;});}
 function fromList(){var seen={},out=[];S.cards.map(function(c){return c.name;}).concat(S.fixed.map(function(f){return f.from;}),S.loans.map(function(L){return L.bank;}),['우리카드','카카오뱅크','국민은행','신한은행','하나은행','우리은행','토스뱅크','농협']).forEach(function(x){x=String(x||'').trim();if(x&&!seen[x]){seen[x]=1;out.push(x);}});return out;}
 function fixedNext(f,ym){for(var i=0;i<=24;i++){var y=ymAdd(ym,i);if(fixedOn(f,y))return y;}return null;}
 function everyOpts(sel){return Object.keys(EVERY).map(function(k){return '<option value="'+k+'"'+(+k===(+sel||1)?' selected':'')+'>'+EVERY[k]+'</option>';}).join('');}
@@ -1451,8 +1452,8 @@ function addFrom(kind,f){
   var g=function(n){var el=f.elements[n];return el?String(el.value).trim():'';},id=uid(),ym=W.ym;
   var bad=function(msg){toast(msg||'숫자를 확인해 주세요');return false;};
   var after=kind;
-  if(kind==='fixed'){if(!req(f,['name','amt']))return;var fcd=cardOf(g('from')),amt=num(g('amt')),day=g('day')?parseDay(g('day')):(fcd?parseDay(fcd.day):NaN),every=Math.max(1,+g('every')||1),first=g('first')?parseYmLoose(g('first'),ym):ym;if(!g('day')&&isNaN(day)){toast('출금일을 적어주세요 (빠져나가는 곳에 등록한 카드 이름을 적으면 그 카드 결제일로 들어가요)');f.elements.day.focus();return;}if(isNaN(amt)||isNaN(day))return bad();if(!first)return bad('처음 낼 달은 11월이나 2026-11처럼 적어주세요');
-    mut(function(){S.fixed.push({id:id,name:g('name'),cat:g('cat')||'기타',day:day,amt:amt,from:g('from'),every:every,vary:!!(f.elements.vary&&f.elements.vary.checked),start:first});},'"'+g('name')+'" 추가했어요'+(!g('day')&&fcd?' · 출금일은 '+fcd.name+' 결제일 '+(day>=31?'말일':day+'일'):'')+(every>1?' · '+EVERY[every]+' '+mLabel(first)+'부터':''));}
+  if(kind==='fixed'){if(!req(f,['name','amt']))return;var fcg=cardGuess(g('from'));if(fcg.length>1){toast('"'+g('from')+'" 카드가 '+fcg.length+'개예요. 이름을 끝까지 적어주세요: '+fcg.map(function(c){return c.name;}).join(' / '));f.elements.from.focus();return;}var fcd=fcg[0]||null,ffrom=fcd?fcd.name:g('from'),amt=num(g('amt')),day=g('day')?parseDay(g('day')):(fcd?parseDay(fcd.day):NaN),every=Math.max(1,+g('every')||1),first=g('first')?parseYmLoose(g('first'),ym):ym;if(!g('day')&&isNaN(day)){toast('출금일을 적어주세요 (빠져나가는 곳에 등록한 카드 이름을 적으면 그 카드 결제일로 들어가요)');f.elements.day.focus();return;}if(isNaN(amt)||isNaN(day))return bad();if(!first)return bad('처음 낼 달은 11월이나 2026-11처럼 적어주세요');
+    mut(function(){S.fixed.push({id:id,name:g('name'),cat:g('cat')||'기타',day:day,amt:amt,from:ffrom,every:every,vary:!!(f.elements.vary&&f.elements.vary.checked),start:first});},'"'+g('name')+'" 추가했어요'+(fcd&&(!g('day')||ffrom!==g('from'))?' · '+fcd.name+(g('day')?'':' 결제일 '+(day>=31?'말일':day+'일')):'')+(every>1?' · '+EVERY[every]+' '+mLabel(first)+'부터':''));}
   else if(kind==='income'){if(!req(f,['name','day','amt']))return;var ia=num(g('amt')),idy=parseDay(g('day')),iev=Math.max(1,+g('every')||1),ifs=g('first')?parseYmLoose(g('first'),ym):ym;if(isNaN(ia)||isNaN(idy))return bad();if(!ifs)return bad('처음 들어올 달은 11월이나 2026-11처럼 적어주세요');
     mut(function(){S.incomes.push({id:id,name:g('name'),day:idy,amt:ia,to:g('to'),every:iev,start:ifs});},'"'+g('name')+'" 수입을 추가했어요');}
   else if(kind==='inonce'){if(!req(f,['name','day','amt']))return;var oa=num(g('amt')),od=parseDay(g('day'));if(isNaN(oa)||isNaN(od))return bad();
