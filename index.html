@@ -395,7 +395,7 @@ select.in{padding-right:24px;-webkit-appearance:none;appearance:none;background-
 
 <script>
 'use strict';
-var APP_VER='2026.12.06a';
+var APP_VER='2026.12.06b';
 var TABS=['dash','month','income','loan','fixed','card','inst','settle','save','tax'];
 var TAB_NAME={dash:'재정 한눈에',month:'이번 달',income:'수입',loan:'대출',fixed:'고정지출',card:'카드값',inst:'할부',settle:'정산 · 주고받을 돈',save:'저축 · 투자',tax:'세금'};
 var METHOD={equal:'매달 같은 금액',prin:'원금 똑같이',bullet:'이자만, 끝에 원금'};
@@ -936,7 +936,7 @@ function vFixed(){
   var left='<div class="panel"><div class="ph"><span class="t">고정지출 목록</span><div class="side">'+vbtn('day','출금일 순')+vbtn('src','카드 · 통장별')+'</div></div>'
     +(list.length?'<div class="tw"><table class="tbl"><thead><tr><th>이름</th><th class="hm">분류</th><th>출금일</th><th class="r">평소 금액</th><th>주기</th><th class="c">변동</th><th></th></tr></thead><tbody>'+tr+'</tbody></table></div>':'<div class="empty"><b>아직 고정지출이 없어요</b>관리비, 통신비, 보험, 구독, 생활비 송금처럼 정해서 나가는 돈을 적어주세요. 2달·3달·1년마다 내는 것도 돼요</div>')
     +'<form class="addf" data-form="fixed">'+dl+'<input class="in w-name" name="name" placeholder="이름 (예: 관리비)" autocomplete="off"><input class="in w-sm" name="cat" placeholder="분류" list="dl-cat" autocomplete="off"><input class="in w-day" name="day" placeholder="출금일" autocomplete="off"><input class="in w-amt" name="amt" placeholder="금액" inputmode="numeric" autocomplete="off"><input class="in w-sm" name="from" placeholder="빠져나가는 곳" list="dl-from" autocomplete="off"><select class="in w-sm" name="every" aria-label="주기">'+everyOpts(1)+'</select><input class="in w-cnt" name="first" placeholder="처음 낼 달" autocomplete="off"><label class="ck"><input type="checkbox" name="vary"> 변동</label><button class="btn save" type="submit">추가</button></form>'
-    +'<p class="hint">칸을 누르면 바로 고쳐요(Tab으로 다음 칸). 이름 아래를 누르면 빠져나가는 곳(통장·카드)을 적을 수 있어요. 카드값 화면에 등록한 카드 이름을 적으면 그 카드값에 들어 있는 걸로 보고 합계에 두 번 넣지 않아요. 2달마다처럼 띄엄띄엄 내는 건 주기를 고르고 처음 낼 달을 적으면 그 달들에만 나와요(비우면 지금 보는 달부터). 변동은 관리비·전기처럼 달마다 금액이 다른 것. 그 달 금액은 이번 달 화면에서 고치면 평소 금액은 그대로예요.</p></div>';
+    +'<p class="hint">칸을 누르면 바로 고쳐요(Tab으로 다음 칸). 이름 아래를 누르면 빠져나가는 곳(통장·카드)을 적을 수 있어요. 카드값 화면에 등록한 카드 이름을 적으면 그 카드값에 들어 있는 걸로 보고 합계에 두 번 넣지 않아요. 그때 출금일을 비우면 그 카드 결제일로 들어가요. 2달마다처럼 띄엄띄엄 내는 건 주기를 고르고 처음 낼 달을 적으면 그 달들에만 나와요(비우면 지금 보는 달부터). 변동은 관리비·전기처럼 달마다 금액이 다른 것. 그 달 금액은 이번 달 화면에서 고치면 평소 금액은 그대로예요.</p></div>';
   return h+left;
 }
 
@@ -1451,8 +1451,8 @@ function addFrom(kind,f){
   var g=function(n){var el=f.elements[n];return el?String(el.value).trim():'';},id=uid(),ym=W.ym;
   var bad=function(msg){toast(msg||'숫자를 확인해 주세요');return false;};
   var after=kind;
-  if(kind==='fixed'){if(!req(f,['name','day','amt']))return;var amt=num(g('amt')),day=parseDay(g('day')),every=Math.max(1,+g('every')||1),first=g('first')?parseYmLoose(g('first'),ym):ym;if(isNaN(amt)||isNaN(day))return bad();if(!first)return bad('처음 낼 달은 11월이나 2026-11처럼 적어주세요');
-    mut(function(){S.fixed.push({id:id,name:g('name'),cat:g('cat')||'기타',day:day,amt:amt,from:g('from'),every:every,vary:!!(f.elements.vary&&f.elements.vary.checked),start:first});},'"'+g('name')+'" 추가했어요'+(every>1?' · '+EVERY[every]+' '+mLabel(first)+'부터':''));}
+  if(kind==='fixed'){if(!req(f,['name','amt']))return;var fcd=cardOf(g('from')),amt=num(g('amt')),day=g('day')?parseDay(g('day')):(fcd?parseDay(fcd.day):NaN),every=Math.max(1,+g('every')||1),first=g('first')?parseYmLoose(g('first'),ym):ym;if(!g('day')&&isNaN(day)){toast('출금일을 적어주세요 (빠져나가는 곳에 등록한 카드 이름을 적으면 그 카드 결제일로 들어가요)');f.elements.day.focus();return;}if(isNaN(amt)||isNaN(day))return bad();if(!first)return bad('처음 낼 달은 11월이나 2026-11처럼 적어주세요');
+    mut(function(){S.fixed.push({id:id,name:g('name'),cat:g('cat')||'기타',day:day,amt:amt,from:g('from'),every:every,vary:!!(f.elements.vary&&f.elements.vary.checked),start:first});},'"'+g('name')+'" 추가했어요'+(!g('day')&&fcd?' · 출금일은 '+fcd.name+' 결제일 '+(day>=31?'말일':day+'일'):'')+(every>1?' · '+EVERY[every]+' '+mLabel(first)+'부터':''));}
   else if(kind==='income'){if(!req(f,['name','day','amt']))return;var ia=num(g('amt')),idy=parseDay(g('day')),iev=Math.max(1,+g('every')||1),ifs=g('first')?parseYmLoose(g('first'),ym):ym;if(isNaN(ia)||isNaN(idy))return bad();if(!ifs)return bad('처음 들어올 달은 11월이나 2026-11처럼 적어주세요');
     mut(function(){S.incomes.push({id:id,name:g('name'),day:idy,amt:ia,to:g('to'),every:iev,start:ifs});},'"'+g('name')+'" 수입을 추가했어요');}
   else if(kind==='inonce'){if(!req(f,['name','day','amt']))return;var oa=num(g('amt')),od=parseDay(g('day'));if(isNaN(oa)||isNaN(od))return bad();
