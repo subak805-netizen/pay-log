@@ -145,7 +145,7 @@ span.ed{display:inline-block;padding:1px 5px;margin:-1px -5px}
 .ed.editing{padding-top:3px!important;padding-bottom:3px!important;background:none}
 .cellin{width:100%;min-width:64px;height:32px;border:1.5px solid var(--ink);border-radius:8px;padding:0 8px;font-size:14px;background:var(--card);color:var(--text);text-align:inherit;font-weight:600}
 .cellsel{height:30px;border:1px solid var(--line2);border-radius:8px;background:var(--card);font-size:13px;padding:0 6px;max-width:130px;color:var(--text)}
-.rowdel{width:28px;height:28px;border:none;background:none;color:var(--t3);border-radius:8px;opacity:0;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.rowdel{width:28px;height:28px;border:none;background:none;color:var(--t3);border-radius:8px;opacity:.5;padding:0;display:inline-flex;align-items:center;justify-content:center}
 .rowdel svg{width:14px;height:14px}
 tr:hover .rowdel,.rowdel:focus-visible,.cc-head:hover .rowdel,.debtbox:hover .rowdel{opacity:1}
 .rowdel:hover{background:var(--red-bg);color:var(--red)}
@@ -158,7 +158,7 @@ tr:hover .rowdel,.rowdel:focus-visible,.cc-head:hover .rowdel,.debtbox:hover .ro
 .in::placeholder{color:var(--t3)}
 .in:focus{outline:none;border-color:var(--ink)}
 select.in{padding-right:24px;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236E7177' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");background-repeat:no-repeat;background-position:right 8px center}
-.w-name{flex:2 1 150px} .w-amt{flex:1 1 110px} .w-day{flex:0 1 92px} .w-sm{flex:1 1 128px} .w-cnt{flex:0 1 128px}
+.w-name{flex:2 1 150px} .w-amt{flex:1 1 110px} .w-day{flex:0 1 92px} .w-sm{flex:1 1 128px} .w-cnt{flex:0 1 190px}
 .addf select.in{flex:0 1 128px}
 .ck{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--t2);white-space:nowrap}
 .ck input{width:16px;height:16px;accent-color:var(--ink)}
@@ -395,7 +395,7 @@ select.in{padding-right:24px;-webkit-appearance:none;appearance:none;background-
 
 <script>
 'use strict';
-var APP_VER='2026.12.04a';
+var APP_VER='2026.12.06a';
 var TABS=['dash','month','income','loan','fixed','card','inst','settle','save','tax'];
 var TAB_NAME={dash:'재정 한눈에',month:'이번 달',income:'수입',loan:'대출',fixed:'고정지출',card:'카드값',inst:'할부',settle:'정산 · 주고받을 돈',save:'저축 · 투자',tax:'세금'};
 var METHOD={equal:'매달 같은 금액',prin:'원금 똑같이',bullet:'이자만, 끝에 원금'};
@@ -462,7 +462,33 @@ function idbSet(k,v){return idb().then(function(db){return new Promise(function(
 var saveWarned=false,bc=null;
 try{bc=new BroadcastChannel('paylog');}catch(e){}
 function warnSave(){if(!saveWarned){saveWarned=true;toast('이 브라우저에서는 저장이 안 돼요. 데이터 → 백업 파일 저장으로 보관해 주세요.');}}
-function save(fromCloud){if(!fromCloud)S._ts=Date.now();idbSet('state',JSON.stringify(S)).then(function(){if(bc)bc.postMessage('saved');},warnSave);if(!fromCloud)cloudPush();}
+/* 줄마다 합치기: base(둘이 마지막으로 같았던 때) 기준으로 l(여기)·r(저기)에서 바뀐 것을 둘 다 살림 */
+function ser(o){var c=JSON.parse(JSON.stringify(o));delete c._ts;return JSON.stringify(c);}
+function jeq(a,b){return JSON.stringify(a)===JSON.stringify(b);}
+function isObj(x){return !!x&&typeof x==='object'&&!Array.isArray(x);}
+function isIdArr(x){return Array.isArray(x)&&x.every(function(e){return e&&typeof e==='object'&&e.id;});}
+function merge3(b,l,r,lw){
+  if(jeq(l,r))return l;if(jeq(l,b))return r;if(jeq(r,b))return l;
+  if(isObj(l)&&isObj(r)){var bo=isObj(b)?b:{},o={},ks=Object.keys(r);Object.keys(l).forEach(function(k){if(ks.indexOf(k)<0)ks.push(k);});
+    ks.forEach(function(k){var inL=k in l,inR=k in r,inB=k in bo;
+      if(inL&&inR)o[k]=merge3(bo[k],l[k],r[k],lw);
+      else if(inL){if(!inB||!jeq(l[k],bo[k]))o[k]=l[k];}
+      else{if(!inB||!jeq(r[k],bo[k]))o[k]=r[k];}});
+    return o;}
+  if(isIdArr(l)&&isIdArr(r)&&(b==null||isIdArr(b))){var mp=function(a){var m={};(a||[]).forEach(function(x){m[x.id]=x;});return m;},mo3=merge3(mp(b),mp(l),mp(r),lw),out=[],seen={};
+    r.concat(l).forEach(function(x){if(!seen[x.id]&&mo3[x.id]){seen[x.id]=1;out.push(mo3[x.id]);}});return out;}
+  return lw?l:r;
+}
+function softRender(){var a=document.activeElement;if(a&&a.matches&&a.matches('input,select,textarea')&&a.closest('#view'))pendingRender=true;else render();}
+var LASTIDB=null,saveQ=Promise.resolve();
+function save(fromCloud){if(!fromCloud)S._ts=Date.now();
+  saveQ=saveQ.then(function(){return idbGet('state');}).then(function(raw){var mg=false;
+    if(raw&&LASTIDB!=null){try{var cur=normalize(JSON.parse(raw)),cs=ser(cur),ms=ser(S);
+      if(cs!==LASTIDB&&cs!==ms){var ts=Math.max(S._ts||0,cur._ts||0);S=normalize(merge3(JSON.parse(LASTIDB),JSON.parse(ms),JSON.parse(cs),true));S._ts=ts;mg=true;}}catch(e){}}
+    LASTIDB=ser(S);
+    return idbSet('state',JSON.stringify(S)).then(function(){if(bc)bc.postMessage('saved');if(mg)softRender();});
+  }).catch(warnSave);
+  if(!fromCloud)cloudPush();}
 var S=blank();
 var W={tab:'dash',ym:CUR,filter:'all',loanSel:null,schedAll:false,loanForm:false,sheet:false,confirm:null,copyText:null,pendingImport:null};
 var HIST=[], pendingRender=false;
@@ -1010,7 +1036,7 @@ function sTable(dir){
   var title=dir==='out'?esc(P.me)+' → '+esc(P.name)+' (줄 것)':esc(P.name)+' → '+esc(P.me)+' (받을 것)';
   return '<div class="panel"><div class="ph"><span class="t">'+title+'</span><span class="small t3">합계 '+won(sum)+'원</span></div>'
     +(items.length?'<div class="tw"><table class="tbl"><thead><tr><th>항목</th><th class="hm">메모</th><th class="r">금액</th><th class="r">회차</th><th></th></tr></thead><tbody>'+tr+'</tbody></table></div>':'<div class="empty small">'+(all.length?mLabel(ym)+'에는 '+(dir==='out'?'줄 것':'받을 것')+'이 없어요':(dir==='out'?'내가 보낼 항목을 적어주세요':'받을 항목을 적어주세요'))+'</div>')
-    +'<form class="addf" data-form="'+(dir==='out'?'sout':'sin')+'"><input class="in w-name" name="name" placeholder="항목 (예: 월세)" autocomplete="off"><input class="in w-sm" name="memo" placeholder="메모 (선택)" autocomplete="off"><input class="in w-amt" name="amt" placeholder="금액" inputmode="numeric" autocomplete="off"><input class="in w-cnt" name="cnt" placeholder="회차 (예: 1/12, 비우면 매달)" autocomplete="off"><button class="btn save" type="submit">추가</button></form></div>';
+    +'<form class="addf" data-form="'+(dir==='out'?'sout':'sin')+'"><input class="in w-name" name="name" placeholder="항목 (예: 월세)" autocomplete="off"><input class="in w-sm" name="memo" placeholder="메모 (선택)" autocomplete="off"><input class="in w-amt" name="amt" placeholder="금액" inputmode="numeric" autocomplete="off"><input class="in w-cnt" name="cnt" placeholder="비우면 이번 달만 · 매달 · 1/12" autocomplete="off"><button class="btn save" type="submit">추가</button></form></div>';
 }
 function vSettle(){
   var ym=W.ym,P=S.partner,s=settleOf(ym),pay=ymAdd(ym,1),done=s.settled;
@@ -1375,10 +1401,11 @@ function applyEdit(spec,v){
   else if(coll==='partner'){S.partner[field]=parsed;}
   else{
     var obj=(S[coll]||[]).find(function(x){return x.id===id;});if(!obj){HIST.pop();return false;}
-    if(type==='cnt'){if(parsed.empty){obj.start=W.ym;obj.of=0;}else{obj.start=ymAdd(W.ym,-(parsed.k-1));if(parsed.of){if(coll==='insts')obj.n=parsed.of;else obj.of=parsed.of;}}}
+    if(type==='cnt'){var os0=obj.start;if(parsed.empty){if(coll==='sItems')obj.of=0;else{obj.start=W.ym;obj.of=0;}}else{obj.start=ymAdd(W.ym,-(parsed.k-1));if(parsed.of){if(coll==='insts')obj.n=parsed.of;else obj.of=parsed.of;}}}
     else obj[field]=parsed;
     if(coll==='saves'&&field==='value')obj.valueAt=parsed?todayISO():'';
     if(coll==='saves'&&field==='monthly'&&parsed>0&&!obj.start)obj.start=W.ym;
+    if(type==='cnt'&&coll==='sItems'&&obj.start!==os0)toast('"'+obj.name+'" 시작을 '+obj.start.slice(0,4)+'년 '+mLabel(obj.start)+'로 옮겼어요',true);
   }
   save();return true;
 }
@@ -1459,11 +1486,13 @@ function addFrom(kind,f){
   else if(kind==='inst'){if(!req(f,['name','total','n']))return;var tt=num(g('total')),nn=num(g('n')),kk=g('k')?num(g('k')):1;if(isNaN(tt)||isNaN(nn)||nn<1||isNaN(kk)||kk<0)return bad();
     mut(function(){S.insts.push({id:id,name:g('name'),cardId:g('cardId'),total:tt,n:nn,start:ymAdd(ym,-(Math.min(kk,nn)-1))});},'"'+g('name')+'" 할부를 추가했어요'+(kk===0?' · '+mLabel(ymAdd(ym,1))+'부터 나가요':''));}
   else if(kind==='sin'||kind==='sout'){if(!req(f,['name','amt']))return;var sa=num(g('amt')),c=parseCnt(g('cnt'));if(isNaN(sa))return bad();if(!c)return bad('회차는 1/12처럼 적어주세요');
-    mut(function(){S.sItems.push({id:id,dir:kind==='sout'?'out':'in',name:g('name'),memo:g('memo'),amt:sa,of:c.of,start:c.empty?ym:ymAdd(ym,-(c.k-1))});},'"'+g('name')+'" 추가했어요');}
+    var one=!String(g('cnt')||'').trim();
+    mut(function(){S.sItems.push({id:id,dir:kind==='sout'?'out':'in',name:g('name'),memo:g('memo'),amt:sa,of:one?1:c.of,start:(one||c.empty)?ym:ymAdd(ym,-(c.k-1))});},'"'+g('name')+'" '+(one?'이번 달만':c.empty?'매달로':'')+' 추가했어요');}
   if(after)focusForm(after);
 }
 function delItem(coll,id){
   var name='';
+  if(coll==='sItems'){var si=S.sItems.find(function(x){return x.id===id;}),sk=si?sK(si,W.ym):0;if(si&&sk>1){mut(function(){si.of=sk-1;},'"'+si.name+'" '+mLabel(W.ym)+'부터 뺐어요 (지난달까지는 그대로)');return;}}
   if(coll==='once'||coll==='inonce'){var o=mo(W.ym)[coll==='once'?'once':'inOnce'].find(function(x){return x.id===id;});name=o?o.name:'';}
   else if(coll==='savx'){var sm0=mo(W.ym).sav;Object.keys(sm0).forEach(function(k){sm0[k].forEach(function(x){if(x.id===id)name=x.memo||'넣기·빼기';});});}
   else if(coll==='trade'){S.saves.forEach(function(s){(s.trades||[]).forEach(function(t){if(t.id===id)name=t.name+' 기록';});});}
@@ -1518,10 +1547,33 @@ function cloudInit(){
   }).catch(function(){CLOUD.on=false;CLOUD.ready=true;renderCloud();if(W.sheet)renderSheet();});
 }
 function cloudSet(st,err){CLOUD.st=st;if(st==='saved')CLOUD.at=Date.now();CLOUD.err=err||'';renderCloud();}
+function baseKey(){return 'base:'+(CLOUD.user?CLOUD.user.uid:'');}
+function setBase(v){return idbSet(baseKey(),v).catch(function(){});}
 function pushNow(){
-  if(!CLOUD.user)return;clearTimeout(CLOUD.timer);cloudSet('saving');
-  var ts=S._ts||Date.now();
-  cloudDoc().set({state:JSON.stringify(S),ts:ts,ver:APP_VER}).then(function(){cloudSet('saved');},function(e){cloudSet('error',cloudMsg(e));});
+  if(!CLOUD.user)return;clearTimeout(CLOUD.timer);clearTimeout(CLOUD.retry);cloudSet('saving');
+  if(CLOUD.busy){CLOUD.again=true;return;}CLOUD.busy=true;
+  var mine=ser(S),mineTs=S._ts||Date.now(),ref=cloudDoc(),out=null;
+  idbGet(baseKey()).catch(function(){return null;}).then(function(base){
+    return CLOUD.db.runTransaction(function(tx){return tx.get(ref).then(function(doc){
+      var d=doc.exists?doc.data():null,R=null,rs=null,rts=0;out={state:mine,ts:mineTs,adopt:false};
+      if(d&&d.state){try{R=normalize(JSON.parse(d.state));rs=ser(R);rts=+d.ts||0;}catch(e){R=null;}}
+      if(R&&rs===mine){out.ts=rts;return;}
+      if(R&&rs!==base){var m=null;
+        if(base)m=normalize(merge3(JSON.parse(base),JSON.parse(mine),JSON.parse(rs),mineTs>=rts));
+        else if(mineTs<rts){var L=normalize(JSON.parse(mine));L._ts=mineTs;R._ts=rts;m=mergeStates(L,R);}
+        if(m){out.state=ser(m);out.adopt=out.state!==mine;}}
+      out.ts=Math.max(out.adopt?Date.now():mineTs,rts+1);
+      var o=JSON.parse(out.state);o._ts=out.ts;tx.set(ref,{state:JSON.stringify(o),ts:out.ts,ver:APP_VER});
+    });});
+  }).then(function(){return setBase(out.state);}).then(function(){
+    var now=ser(S);
+    if(out.adopt){
+      if(now===mine){S=normalize(JSON.parse(out.state));S._ts=out.ts;}
+      else{S=normalize(merge3(JSON.parse(mine),JSON.parse(now),JSON.parse(out.state),true));S._ts=Date.now();CLOUD.again=true;}
+      save(true);softRender();
+    }else if(now!==mine)CLOUD.again=true;
+    CLOUD.busy=false;if(CLOUD.again){CLOUD.again=false;pushNow();}else cloudSet('saved');
+  }).catch(function(e){CLOUD.busy=false;CLOUD.again=false;cloudSet('error',cloudMsg(e));CLOUD.retry=setTimeout(function(){if(CLOUD.user)pushNow();},15000);});
 }
 function cloudPush(){if(!CLOUD.user)return;clearTimeout(CLOUD.timer);cloudSet('saving');CLOUD.timer=setTimeout(pushNow,1200);}
 function mergeStates(a,b){
@@ -1547,14 +1599,15 @@ function cloudStart(){
     var firstHere=!last;
     if(last&&last!==uid){S=blank();save(true);render();}   // 다른 계정이 쓰던 기기: 그 사람 내용은 그 사람 클라우드에 있으니 이 기기에서만 비움
     idbSet('uid',uid).catch(function(){});
-    return cloudDoc().get().then(function(doc){
-      var d=doc.exists?doc.data():null,R=null;
+    return Promise.all([cloudDoc().get(),idbGet(baseKey()).catch(function(){return null;})]).then(function(pr){
+      var doc=pr[0],base=pr[1],d=doc.exists?doc.data():null,R=null;
       if(d&&d.state){try{R=normalize(JSON.parse(d.state));R._ts=+d.ts||R._ts||0;}catch(e){}}
       if(!R){if(hasData(S)){if(!S._ts)S._ts=Date.now();pushNow();}else cloudSet('saved');}
+      else if(base){if(ser(S)===base){if(ser(R)!==base){S=R;save(true);render();setBase(ser(R));}cloudSet('saved');}else pushNow();}
       else if(firstHere&&hasData(S)&&hasData(R)){S=mergeStates(S,R);S._ts=Date.now();save(true);pushNow();render();toast('이 기기 내용과 클라우드 내용을 합쳤어요');}
-      else if(R._ts>(S._ts||0)||!hasData(S)){S=R;save(true);render();cloudSet('saved');}
+      else if(R._ts>(S._ts||0)||!hasData(S)){S=R;save(true);render();setBase(ser(R));cloudSet('saved');}
       else if((S._ts||0)>R._ts)pushNow();
-      else cloudSet('saved');
+      else{setBase(ser(R));cloudSet('saved');}
       cloudListen();
     });
   }).catch(function(e){cloudSet('error',cloudMsg(e));});
@@ -1564,13 +1617,17 @@ function cloudListen(){
   CLOUD.unsub=cloudDoc().onSnapshot(function(doc){
     if(doc.metadata.hasPendingWrites||!doc.exists)return;
     var d=doc.data();if(!d||!d.state)return;
-    var ts=+d.ts||0;if(ts<=(S._ts||0))return;
-    var R;try{R=normalize(JSON.parse(d.state));}catch(e){return;}
-    R._ts=ts;S=R;save(true);cloudSet('saved');
-    var a=document.activeElement;
-    if(a&&a.matches&&a.matches('input,select,textarea')&&a.closest('#view'))pendingRender=true;else render();
+    var ts=+d.ts||0,R;try{R=normalize(JSON.parse(d.state));}catch(e){return;}
+    var rs=ser(R);
+    idbGet(baseKey()).catch(function(){return null;}).then(function(base){
+      if(CLOUD.busy){CLOUD.again=true;return;}
+      var ms=ser(S);if(rs===base)return;if(rs===ms){setBase(rs);return;}
+      if(ms===base||(base==null&&ts>(S._ts||0))){R._ts=ts;S=R;save(true);setBase(rs);cloudSet('saved');softRender();}
+      else pushNow();
+    });
   },function(e){cloudSet('error',e&&e.code==='permission-denied'?cloudMsg(e):'연결이 끊겼어요');});
 }
+window.addEventListener('online',function(){if(CLOUD.user&&CLOUD.st==='error')pushNow();});
 function cloudStop(){if(CLOUD.unsub){CLOUD.unsub();CLOUD.unsub=null;}clearTimeout(CLOUD.timer);CLOUD.st='';}
 function cloudTime(){if(!CLOUD.at)return '';var t=new Date(CLOUD.at);return pad(t.getHours())+':'+pad(t.getMinutes());}
 function renderCloud(){
@@ -1704,7 +1761,7 @@ document.addEventListener('keydown',function(e){
   if(e.code==='KeyN'){e.preventDefault();focusAdd();return;}
   if(e.code==='ArrowLeft'||e.code==='ArrowRight'){if(t&&t.closest&&t.closest('.tw'))return;e.preventDefault();W.ym=ymAdd(W.ym,e.code==='ArrowLeft'?-1:1);W.copyText=null;render();}
 });
-function reloadFromDB(){return idbGet('state').then(function(raw){if(raw){try{S=normalize(JSON.parse(raw));}catch(e){}}});}
+function reloadFromDB(){return saveQ.then(function(){return idbGet('state');}).then(function(raw){if(raw){try{S=normalize(JSON.parse(raw));LASTIDB=ser(S);}catch(e){}}});}
 if(bc)bc.onmessage=function(){var a=document.activeElement;if(a&&a.matches&&a.matches('input,select,textarea'))return;reloadFromDB().then(render);};
 
 document.getElementById('navver').textContent='v '+APP_VER;
